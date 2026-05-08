@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>2026 SBU3 PM2 居家上班規劃</title>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+   <style>
+       :root {
+           --primary: #4361ee;
+           --success: #2ec4b6;
+           --warning: #f72585;
+           --weekend: #ff4d6d;
+           --weekend-bg: #fff5f7;
+           --mark-bg: #fff9c4;
+           --text-dark: #2b2d42;
+           --text-light: #8d99ae;
+       }
+       body {
+           font-family: 'Inter', "PingFang TC", "Microsoft JhengHei", sans-serif;
+           margin: 0; padding: 10px; background: #f8f9fa;
+           height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+       }
+
+       .rules-overlay {
+           position: absolute; top: 15px; right: 20px;
+           text-align: left; z-index: 100; pointer-events: none;
+           background: rgba(255, 255, 255, 0.7); padding: 10px; border-radius: 8px;
+       }
+       .rule-header { font-weight: 800; color: var(--text-dark); font-size: 0.85rem; margin: 0 0 5px 0; }
+       .rule-text { font-size: 0.75rem; color: #444; margin: 2px 0; line-height: 1.4; }
+       .rule-text b { color: var(--primary); }
+
+       #loginOverlay {
+           position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+           background: rgba(67, 97, 238, 0.95);
+           display: flex; justify-content: center; align-items: center;
+           z-index: 1000;
+       }
+       .login-card {
+           background: white; padding: 30px; border-radius: 16px;
+           box-shadow: 0 10px 30px rgba(0,0,0,0.2); text-align: center; width: 90%; max-width: 400px;
+       }
+       .login-card select { width: 100%; padding: 12px; margin: 20px 0; border-radius: 8px; border: 2px solid #eee; }
+       .login-card button { width: 100%; padding: 12px; background: var(--primary); color: white; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; }
+
+       .container { width: 100%; max-width: 1600px; margin: 0 auto; display: flex; flex-direction: column; height: 100%; position: relative; }
+       .header-section { text-align: center; padding: 10px 0; flex-shrink: 0; }
+       .dynamic-title { margin: 0; font-size: 2rem; font-weight: 900; color: var(--text-dark); }
+       .user-welcome { color: var(--primary); font-weight: bold; font-size: 1.1rem; }
+       
+       .month-nav { display: flex; justify-content: center; flex-wrap: wrap; gap: 5px; margin: 10px 0; flex-shrink: 0; align-items: center; }
+       .month-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #ddd; background: white; cursor: pointer; font-size: 0.9rem; }
+       .month-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+       
+       .action-btns { display: flex; gap: 10px; margin-left: 15px; }
+       .download-btn { padding: 8px 16px; border-radius: 8px; border: none; background: var(--success); color: white; cursor: pointer; font-weight: bold; }
+       .undo-btn { padding: 8px 16px; border-radius: 8px; border: none; background: var(--warning); color: white; cursor: pointer; font-weight: bold; }
+       .undo-btn:disabled { background: #ccc; }
+
+       .table-card { background: white; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); flex-grow: 1; overflow: hidden; display: flex; flex-direction: column; margin-bottom: 10px; }
+       .table-responsive { overflow: auto; height: 100%; }
+       table { border-collapse: collapse; width: 100%; table-layout: fixed; min-width: 1300px; }
+       th, td { padding: 12px 4px; text-align: center; border: 1px solid #eee; position: relative; }
+       thead th { position: sticky; top: 0; z-index: 20; background: #fcfcfd; font-size: 14px; font-weight: 700; }
+       .name-col { position: sticky; left: 0; background-color: white !important; font-weight: 800; color: var(--primary); width: 100px; z-index: 30; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
+
+       .my-row { background-color: #f0f4ff; }
+       .holiday-header { color: var(--weekend) !important; background-color: var(--weekend-bg) !important; }
+       .holiday-cell { background-color: var(--weekend-bg); }
+       .clickable-cell { cursor: pointer; font-size: 22px; height: 45px; }
+       .readonly-cell { cursor: not-allowed; opacity: 0.8; }
+       .has-mark { background-color: var(--mark-bg); }
+       .mark { color: var(--primary); font-weight: bold; }
+       .footer-info { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-light); padding: 5px; }
+   </style>
+</head>
+<body>
+
+   <div class="rules-overlay">
+       <p class="rule-header">🏠 居家辦公規則</p>
+       <p class="rule-text">1. 滿<b>半年</b>享有居家福利</p>
+       <p class="rule-text">2. 單日最多 <b>4 人</b>居家</p>
+       <p class="rule-text">3. 專員每週一天</p>
+       <p class="rule-text">4. 管理師兩週一天</p>
+   </div>
+
+   <div id="loginOverlay">
+       <div class="login-card">
+           <h2>身分選擇</h2>
+           <p>請選擇您的身分以進入系統</p>
+           <select id="nameSelect">
+               <option value="" disabled selected>請選擇您的姓名...</option>
+           </select>
+           <button onclick="confirmUser()">進入系統</button>
+       </div>
+   </div>
+
+   <div class="container">
+       <div class="header-section">
+           <div id="welcomeMsg" class="user-welcome"></div>
+           <h1 class="dynamic-title" id="mainTitle">1月 居家上班規劃</h1>
+       </div>
+
+       <div class="month-nav">
+           <div id="monthNav"></div>
+           <div class="action-btns">
+               <button id="undoBtn" class="undo-btn" onclick="undoAction()" disabled>↩ 返回上一步</button>
+               <button class="download-btn" onclick="exportToExcel()">📥 下載彩色 Excel</button>
+           </div>
+       </div>
+
+       <div class="table-card">
+           <div class="table-responsive">
+               <table id="plannerTable">
+                   <thead><tr id="headerRow"></tr></thead>
+                   <tbody id="tableBody"></tbody>
+               </table>
+           </div>
+       </div>
+
+       <div class="footer-info">
+           <span id="permissionInfo">💡 權限鎖定：您只能編輯自己的排程</span>
+           <span>最後同步：<span id="syncTime">-</span> | <span style="cursor:pointer; text-decoration:underline;" onclick="location.reload()">切換身分</span></span>
+       </div>
+   </div>
+
+   <script type="module">
+       import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+       import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+       const firebaseConfig = {
+           apiKey: "AIzaSyBK2Gm5UY8rE0yXEAXagYE6EjuhcCgYmbs",
+           authDomain: "sbu3-planner.firebaseapp.com",
+           projectId: "sbu3-planner",
+           databaseURL: "https://sbu3-planner-default-rtdb.asia-southeast1.firebasedatabase.app/"
+       };
+
+       const app = initializeApp(firebaseConfig);
+       const db = getDatabase(app);
+       const plannerRef = ref(db, 'planner_2026');
+
+       // 更新後的人員名單：移除 Frank，加入 Peggy, Hillary, Celia
+       const names = [
+           "Sally", "May", "Lily", "Hanwei", "Winnie",
+           "Quiny", "Veronica", "Angela", "Peggy", "Hillary", "Celia"
+       ];
+
+       let currentUser = "";
+       let isViewOnly = false;
+
+       const select = document.getElementById('nameSelect');
+       names.forEach(n => {
+           const opt = document.createElement('option');
+           opt.value = n; opt.innerText = n;
+           select.appendChild(opt);
+       });
+       
+       const viewOpt = document.createElement('option');
+       viewOpt.value = "VIEW_ONLY";
+       viewOpt.innerText = "Jovin大大專屬入口";
+       select.appendChild(viewOpt);
+
+       window.confirmUser = function() {
+           const val = document.getElementById('nameSelect').value;
+           if (val) {
+               currentUser = val;
+               isViewOnly = (val === "VIEW_ONLY");
+               document.getElementById('loginOverlay').style.display = 'none';
+               document.getElementById('welcomeMsg').innerText = isViewOnly ? `歡迎，Jovin大大` : `你好，${currentUser}！`;
+               renderTable();
+           }
+       };
+
+       let currentMonth = 1;
+       const customHolidays = {
+           1: [1],
+           2: [16, 17, 18, 19, 20, 27],
+           4: [3, 6],
+           5: [1],
+           6: [19],
+           9: [25, 28],
+           10: [9, 26],
+           12: [25]
+       };
+       let cachedData = {};
+       let undoStack = [];
+
+       function checkRules(targetName, targetMonth, targetDay, isMarking) {
+           if (!isMarking) return;
+           let dailyCount = 0;
+           names.forEach(n => {
+               if (cachedData[`${n}-${targetMonth}-${targetDay}`]) dailyCount++;
+           });
+           if (dailyCount >= 4) alert("⚠️ 提醒：一天上限最多4人居家");
+
+           const date = new Date(2026, targetMonth - 1, targetDay);
+           const dayOfWeek = date.getDay();
+           let monday = new Date(date);
+           monday.setDate(date.getDate() - (dayOfWeek === 0 ? 6 : dayOfWeek - 1));
+           let friday = new Date(monday);
+           friday.setDate(monday.getDate() + 4);
+
+           let weeklyCount = 0;
+           for (let d = new Date(monday); d <= friday; d.setDate(d.getDate() + 1)) {
+               if (d.getMonth() + 1 === targetMonth) {
+                   if (cachedData[`${targetName}-${targetMonth}-${d.getDate()}`]) weeklyCount++;
+               }
+           }
+           if (weeklyCount >= 1) alert("⚠️ 提醒：每人單周最多一天居家上班。");
+       }
+
+       const nav = document.getElementById('monthNav');
+       for (let m = 1; m <= 12; m++) {
+           const btn = document.createElement('button');
+           btn.className = `month-btn ${m === 1 ? 'active' : ''}`;
+           btn.innerText = `${m}月`;
+           btn.on
